@@ -1,0 +1,61 @@
+{
+  "name": "@inventory-os/desktop",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Inventory OS desktop shell powered by Electron and the shared Expo web UI.",
+  "main": "main/main.js",
+  "author": "Inventory OS",
+  "scripts": {
+    "dev": "electron . --dev-server=http://localhost:8081",
+    "start": "electron .",
+    "build": "node scripts/verify-web-build.js",
+    "pack:win": "npm run build && electron-builder --win --dir",
+    "dist:win": "npm run build && electron-builder --win"
+  },
+  "devDependencies": {
+    "electron": "39.8.10",
+    "electron-builder": "^26.0.12"
+  },
+  "build": {
+    "appId": "com.inventoryos.app",
+    "productName": "Inventory OS",
+    "directories": {
+      "output": "release"
+    },
+    "files": [
+      "assets/**/*",
+      "inventory-os.config.example.json",
+      "main/**/*",
+      "scripts/**/*",
+      "package.json"
+    ],
+    "extraResources": [
+      {
+        "from": "../mobile/dist",
+        "to": "web",
+        "filter": [
+          "**/*"
+        ]
+      },
+      {
+        "from": "../mobile/assets/images/icon.png",
+        "to": "assets/icon.png"
+      }
+    ],
+    "win": {
+      "icon": "assets/icon.ico",
+      "target": [
+        "nsis",
+        "portable"
+      ]
+    },
+    "nsis": {
+      "oneClick": false,
+      "perMachine": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "deleteAppDataOnUninstall": false
+    }
+  }
+}

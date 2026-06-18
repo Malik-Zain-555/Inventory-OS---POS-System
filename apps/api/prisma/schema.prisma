@@ -1,0 +1,515 @@
+generator appClient {
+  provider     = "prisma-client"
+  output       = "../src/generated/prisma"
+  moduleFormat = "cjs"
+  runtime      = "nodejs"
+  binaryTargets = ["native", "linux-musl-openssl-3.0.x"]
+}
+
+generator client {
+  provider      = "prisma-client-js"
+  binaryTargets = ["native", "linux-musl-openssl-3.0.x"]
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+enum Role {
+  ADMIN
+  MANAGER
+  CASHIER
+}
+
+enum UserStatus {
+  ACTIVE
+  DISABLED
+}
+
+enum DeviceType {
+  DESKTOP
+  MOBILE
+  WEB
+  UNKNOWN
+}
+
+enum StaffRequestStatus {
+  PENDING
+  APPROVED
+  REJECTED
+  EXPIRED
+}
+
+enum DevicePairingStatus {
+  PENDING
+  APPROVED
+  REJECTED
+  EXPIRED
+}
+
+enum ProductStatus {
+  ACTIVE
+  ARCHIVED
+}
+
+enum StockMovementType {
+  OPENING_STOCK
+  PURCHASE
+  ADJUSTMENT_IN
+  ADJUSTMENT_OUT
+  SALE
+}
+
+enum SaleStatus {
+  COMPLETED
+  SYNC_CONFLICT
+}
+
+enum ThemeMode {
+  LIGHT
+  DARK
+  SYSTEM
+}
+
+model Store {
+  id                    String   @id @default(uuid()) @db.Uuid
+  name                  String
+  slug                  String   @unique
+  storeCode             String?  @unique
+  inviteQrCode          String?
+  businessType          String   @default("Retail")
+  ownerId               String?  @db.Uuid
+  isActive              Boolean  @default(true)
+  requireTrustedDevices Boolean  @default(false)
+  maxActiveDevices      Int      @default(5)
+  createdAt             DateTime @default(now())
+  updatedAt             DateTime @updatedAt
+
+  owner                 User?                  @relation("StoreOwner", fields: [ownerId], references: [id], onDelete: SetNull)
+  users                 User[]                 @relation("StoreUsers")
+  inviteCodes           StoreInviteCode[]
+  pendingStaffRequests  PendingStaffRequest[]
+  deviceSessions        DeviceSession[]
+  devicePairingRequests DevicePairingRequest[]
+  auditLogs             AuditLog[]
+  categories            Category[]
+  suppliers             Supplier[]
+  products              Product[]
+  productBatches        ProductBatch[]
+  stockMovements        StockMovement[]
+  sales                 Sale[]
+  saleItems             SaleItem[]
+  customers             Customer[]
+  appSettings           AppSettings?
+  expiryAlertDismissals ExpiryAlertDismissal[]
+
+  @@index([ownerId])
+  @@index([isActive])
+}
+
+model User {
+  id                  String     @id @default(uuid()) @db.Uuid
+  storeId             String     @db.Uuid
+  name                String
+  email               String     @unique
+  phone               String?
+  passwordHash        String
+  role                Role       @default(CASHIER)
+  permissionOverrides Json?
+  status              UserStatus @default(ACTIVE)
+  lastLoginAt         DateTime?
+  createdAt           DateTime   @default(now())
+  updatedAt           DateTime   @updatedAt
+
+  store                 Store                  @relation("StoreUsers", fields: [storeId], references: [id], onDelete: Cascade)
+  ownedStores           Store[]                @relation("StoreOwner")
+  refreshTokens         RefreshToken[]
+  inviteCodesCreated    StoreInviteCode[]      @relation("InviteCreatedBy")
+  approvedStaffRequests PendingStaffRequest[]   @relation("StaffRequestApprovedBy")
+  rejectedStaffRequests PendingStaffRequest[]   @relation("StaffRequestRejectedBy")
+  approvedStaffAccounts PendingStaffRequest[]   @relation("StaffRequestApprovedUser")
+  deviceSessions        DeviceSession[]
+  approvedDevicePairs   DevicePairingRequest[]  @relation("DevicePairApprovedBy")
+  pairedDevices         DevicePairingRequest[]  @relation("DevicePairApprovedUser")
+  auditLogs             AuditLog[]
+  stockMovements        StockMovement[]
+  sales                 Sale[]
+  expiryAlertDismissals ExpiryAlertDismissal[]
+
+  @@unique([storeId, phone])
+  @@index([storeId, status])
+  @@index([storeId, role])
+}
+
+model RefreshToken {
+  id              String    @id @db.Uuid
+  userId          String    @db.Uuid
+  deviceSessionId String?   @db.Uuid
+  familyId        String    @db.Uuid
+  tokenHash       String    @unique
+  expiresAt       DateTime
+  revokedAt       DateTime?
+  replacedBy      String?   @db.Uuid
+  createdAt       DateTime  @default(now())
+
+  user          User           @relation(fields: [userId], references: [id], onDelete: Cascade)
+  deviceSession DeviceSession? @relation(fields: [deviceSessionId], references: [id], onDelete: SetNull)
+
+  @@index([userId, familyId])
+  @@index([deviceSessionId])
+  @@index([expiresAt])
+}
+
+model StoreInviteCode {
+  id        String    @id @default(uuid()) @db.Uuid
+  storeId   String    @db.Uuid
+  codeHash  String    @unique
+  codePrefix String
+  label     String?
+  createdById String? @db.Uuid
+  expiresAt DateTime
+  revokedAt DateTime?
+  maxUses   Int       @default(1)
+  useCount  Int       @default(0)
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
+
+  store     Store @relation(fields: [storeId], references: [id], onDelete: Cascade)
+  createdBy User? @relation("InviteCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
+  requests  PendingStaffRequest[]
+
+  @@index([storeId, revokedAt, expiresAt])
+}
+
+model PendingStaffRequest {
+  id             String             @id @default(uuid()) @db.Uuid
+  storeId        String             @db.Uuid
+  inviteCodeId   String?            @db.Uuid
+  name           String
+  email          String?
+  phone          String?
+  requestedRole  Role               @default(CASHIER)
+  status         StaffRequestStatus @default(PENDING)
+  message        String?
+  approvedById   String?            @db.Uuid
+  rejectedById   String?            @db.Uuid
+  approvedUserId String?            @db.Uuid
+  decidedAt      DateTime?
+  createdAt      DateTime           @default(now())
+  updatedAt      DateTime           @updatedAt
+
+  store        Store            @relation(fields: [storeId], references: [id], onDelete: Cascade)
+  inviteCode   StoreInviteCode? @relation(fields: [inviteCodeId], references: [id], onDelete: SetNull)
+  approvedBy   User?            @relation("StaffRequestApprovedBy", fields: [approvedById], references: [id], onDelete: SetNull)
+  rejectedBy   User?            @relation("StaffRequestRejectedBy", fields: [rejectedById], references: [id], onDelete: SetNull)
+  approvedUser User?            @relation("StaffRequestApprovedUser", fields: [approvedUserId], references: [id], onDelete: SetNull)
+
+  @@index([storeId, status, createdAt])
+  @@index([email])
+  @@index([phone])
+}
+
+model DeviceSession {
+  id         String     @id @default(uuid()) @db.Uuid
+  userId     String     @db.Uuid
+  storeId    String     @db.Uuid
+  deviceName String
+  deviceType DeviceType @default(UNKNOWN)
+  lastSeenAt DateTime   @default(now())
+  createdAt  DateTime   @default(now())
+  revokedAt  DateTime?
+  isTrusted  Boolean    @default(false)
+
+  user          User           @relation(fields: [userId], references: [id], onDelete: Cascade)
+  store         Store          @relation(fields: [storeId], references: [id], onDelete: Cascade)
+  refreshTokens RefreshToken[]
+
+  @@index([storeId, userId, revokedAt])
+  @@index([lastSeenAt])
+}
+
+model DevicePairingRequest {
+  id             String              @id @default(uuid()) @db.Uuid
+  codeHash       String              @unique
+  codePrefix     String
+  deviceName     String
+  deviceType     DeviceType          @default(UNKNOWN)
+  requestedEmail String?
+  status         DevicePairingStatus @default(PENDING)
+  expiresAt      DateTime
+  storeId        String?             @db.Uuid
+  approvedById   String?             @db.Uuid
+  approvedUserId String?             @db.Uuid
+  deviceSessionId String?            @db.Uuid
+  decidedAt      DateTime?
+  createdAt      DateTime            @default(now())
+  updatedAt      DateTime            @updatedAt
+
+  store        Store?         @relation(fields: [storeId], references: [id], onDelete: Cascade)
+  approvedBy   User?          @relation("DevicePairApprovedBy", fields: [approvedById], references: [id], onDelete: SetNull)
+  approvedUser User?          @relation("DevicePairApprovedUser", fields: [approvedUserId], references: [id], onDelete: SetNull)
+
+  @@index([status, expiresAt])
+  @@index([storeId, status])
+}
+
+model AuditLog {
+  id         String   @id @default(uuid()) @db.Uuid
+  storeId    String   @db.Uuid
+  userId     String?  @db.Uuid
+  action     String
+  entityType String
+  entityId   String?
+  metadata   Json?
+  createdAt  DateTime @default(now())
+
+  store Store @relation(fields: [storeId], references: [id], onDelete: Cascade)
+  user  User? @relation(fields: [userId], references: [id], onDelete: SetNull)
+
+  @@index([storeId, createdAt])
+  @@index([storeId, action])
+  @@index([storeId, entityType, entityId])
+}
+
+model Category {
+  id             String    @id @default(uuid()) @db.Uuid
+  storeId        String    @db.Uuid
+  name           String
+  normalizedName String
+  description    String?
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+  deletedAt      DateTime?
+
+  store    Store     @relation(fields: [storeId], references: [id], onDelete: Cascade)
+  products Product[]
+
+  @@unique([storeId, normalizedName])
+  @@index([storeId, deletedAt])
+}
+
+model Supplier {
+  id             String    @id @default(uuid()) @db.Uuid
+  storeId        String    @db.Uuid
+  name           String
+  normalizedName String
+  contactName    String?
+  phone          String?
+  email          String?
+  address        String?
+  notes          String?
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+  deletedAt      DateTime?
+
+  store    Store          @relation(fields: [storeId], references: [id], onDelete: Cascade)
+  products Product[]
+  batches  ProductBatch[]
+
+  @@unique([storeId, normalizedName])
+  @@index([storeId, deletedAt])
+}
+
+model Product {
+  id                String        @id @default(uuid()) @db.Uuid
+  storeId           String        @db.Uuid
+  categoryId        String?       @db.Uuid
+  defaultSupplierId String?       @db.Uuid
+  name              String
+  normalizedName    String
+  description       String?
+  brand             String?
+  sku               String?
+  barcode           String?
+  imageUrl          String?
+  unit              String        @default("unit")
+  purchasePrice     Decimal       @default(0) @db.Decimal(14, 4)
+  salePrice         Decimal       @default(0) @db.Decimal(14, 4)
+  stockQuantity     Decimal       @default(0) @db.Decimal(14, 3)
+  minimumStock      Decimal       @default(0) @db.Decimal(14, 3)
+  trackExpiry       Boolean       @default(false)
+  status            ProductStatus @default(ACTIVE)
+  serverVersion     Int           @default(1)
+  createdAt         DateTime      @default(now())
+  updatedAt         DateTime      @updatedAt
+  deletedAt         DateTime?
+
+  store           Store           @relation(fields: [storeId], references: [id], onDelete: Cascade)
+  category        Category?       @relation(fields: [categoryId], references: [id])
+  defaultSupplier Supplier?       @relation(fields: [defaultSupplierId], references: [id])
+  batches         ProductBatch[]
+  stockMovements  StockMovement[]
+  saleItems       SaleItem[]
+
+  @@unique([storeId, sku])
+  @@unique([storeId, barcode])
+  @@index([storeId, normalizedName])
+  @@index([storeId, status, deletedAt])
+  @@index([storeId, stockQuantity, minimumStock])
+}
+
+model ProductBatch {
+  id              String    @id @default(uuid()) @db.Uuid
+  storeId         String    @db.Uuid
+  productId       String    @db.Uuid
+  supplierId      String?   @db.Uuid
+  batchNumber     String?
+  expiryDate      DateTime? @db.Date
+  receivedAt      DateTime  @default(now())
+  purchasePrice   Decimal   @default(0) @db.Decimal(14, 4)
+  initialQuantity Decimal   @default(0) @db.Decimal(14, 3)
+  quantityOnHand  Decimal   @default(0) @db.Decimal(14, 3)
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+  deletedAt       DateTime?
+
+  store                 Store                  @relation(fields: [storeId], references: [id], onDelete: Cascade)
+  product               Product                @relation(fields: [productId], references: [id])
+  supplier              Supplier?              @relation(fields: [supplierId], references: [id])
+  stockMovements        StockMovement[]
+  expiryAlertDismissals ExpiryAlertDismissal[]
+
+  @@unique([storeId, productId, batchNumber])
+  @@index([storeId, expiryDate, quantityOnHand])
+  @@index([productId, deletedAt])
+}
+
+model Sale {
+  id            String     @id @default(uuid()) @db.Uuid
+  storeId       String     @db.Uuid
+  cashierId     String     @db.Uuid
+  offlineId     String?
+  receiptNumber String
+  customerId    String?    @db.Uuid
+  subtotal      Decimal    @default(0) @db.Decimal(14, 4)
+  discountTotal Decimal    @default(0) @db.Decimal(14, 4)
+  taxTotal      Decimal    @default(0) @db.Decimal(14, 4)
+  total         Decimal    @default(0) @db.Decimal(14, 4)
+  paymentMethod String     @default("cash")
+  status        SaleStatus @default(COMPLETED)
+  paidAt        DateTime   @default(now())
+  createdAt     DateTime   @default(now())
+  updatedAt     DateTime   @updatedAt
+
+  store          Store           @relation(fields: [storeId], references: [id], onDelete: Cascade)
+  cashier        User            @relation(fields: [cashierId], references: [id])
+  customer       Customer?       @relation(fields: [customerId], references: [id])
+  items          SaleItem[]
+  stockMovements StockMovement[]
+
+  @@unique([storeId, receiptNumber])
+  @@unique([storeId, offlineId])
+  @@index([storeId, paidAt])
+  @@index([storeId, cashierId, paidAt])
+  @@index([storeId, customerId, paidAt])
+}
+
+model Customer {
+  id             String    @id @default(uuid()) @db.Uuid
+  storeId        String    @db.Uuid
+  name           String
+  normalizedName String
+  phone          String?
+  address        String?
+  notes          String?
+  creditDue      Decimal   @default(0) @db.Decimal(14, 4)
+  serverVersion  Int       @default(1)
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+  deletedAt      DateTime?
+
+  store Store  @relation(fields: [storeId], references: [id], onDelete: Cascade)
+  sales Sale[]
+
+  @@unique([storeId, phone])
+  @@index([storeId, normalizedName])
+  @@index([storeId, deletedAt])
+}
+
+model SaleItem {
+  id             String   @id @default(uuid()) @db.Uuid
+  storeId        String   @db.Uuid
+  saleId         String   @db.Uuid
+  productId      String   @db.Uuid
+  productName    String
+  sku            String?
+  barcode        String?
+  quantity       Decimal  @db.Decimal(14, 3)
+  unitPrice      Decimal  @db.Decimal(14, 4)
+  discountAmount Decimal  @default(0) @db.Decimal(14, 4)
+  taxAmount      Decimal  @default(0) @db.Decimal(14, 4)
+  lineTotal      Decimal  @db.Decimal(14, 4)
+  createdAt      DateTime @default(now())
+
+  store          Store           @relation(fields: [storeId], references: [id], onDelete: Cascade)
+  sale           Sale            @relation(fields: [saleId], references: [id], onDelete: Cascade)
+  product        Product         @relation(fields: [productId], references: [id])
+  stockMovements StockMovement[]
+
+  @@index([storeId, saleId])
+  @@index([storeId, productId])
+}
+
+model StockMovement {
+  id                 String            @id @default(uuid()) @db.Uuid
+  storeId            String            @db.Uuid
+  productId          String            @db.Uuid
+  batchId            String            @db.Uuid
+  saleId             String?           @db.Uuid
+  saleItemId         String?           @db.Uuid
+  createdById        String            @db.Uuid
+  type               StockMovementType
+  quantityDelta      Decimal           @db.Decimal(14, 3)
+  quantityAfter      Decimal           @db.Decimal(14, 3)
+  batchQuantityAfter Decimal           @db.Decimal(14, 3)
+  reason             String?
+  occurredAt         DateTime          @default(now())
+  createdAt          DateTime          @default(now())
+
+  store     Store        @relation(fields: [storeId], references: [id], onDelete: Cascade)
+  product   Product      @relation(fields: [productId], references: [id])
+  batch     ProductBatch @relation(fields: [batchId], references: [id])
+  sale      Sale?        @relation(fields: [saleId], references: [id])
+  saleItem  SaleItem?    @relation(fields: [saleItemId], references: [id])
+  createdBy User         @relation(fields: [createdById], references: [id])
+
+  @@index([storeId, productId, occurredAt])
+  @@index([storeId, batchId, occurredAt])
+  @@index([storeId, saleId])
+}
+
+model AppSettings {
+  id                 String    @id @default(uuid()) @db.Uuid
+  storeId            String    @unique @db.Uuid
+  appDisplayName     String    @default("Inventory OS")
+  currency           String    @default("USD")
+  expiryAlertDays    Int       @default(30)
+  receiptTitle       String    @default("Sales Receipt")
+  receiptFooterText  String    @default("Thank you for shopping with us.")
+  autoPrintReceipt   Boolean   @default(false)
+  autoSaveReceiptPdf Boolean   @default(false)
+  receiptPrinterName String?
+  themeMode          ThemeMode @default(SYSTEM)
+  createdAt          DateTime  @default(now())
+  updatedAt          DateTime  @updatedAt
+
+  store Store @relation(fields: [storeId], references: [id], onDelete: Cascade)
+}
+
+model ExpiryAlertDismissal {
+  id            String   @id @default(uuid()) @db.Uuid
+  storeId       String   @db.Uuid
+  batchId       String   @db.Uuid
+  dismissedById String?  @db.Uuid
+  checkedAt     DateTime @default(now())
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  store       Store        @relation(fields: [storeId], references: [id], onDelete: Cascade)
+  batch       ProductBatch @relation(fields: [batchId], references: [id], onDelete: Cascade)
+  dismissedBy User?        @relation(fields: [dismissedById], references: [id], onDelete: SetNull)
+
+  @@unique([storeId, batchId])
+  @@index([storeId, checkedAt])
+  @@index([dismissedById])
+}

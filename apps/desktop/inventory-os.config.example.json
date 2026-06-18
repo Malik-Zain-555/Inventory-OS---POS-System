@@ -1,0 +1,6 @@
+{
+  "apiBaseUrl": "https://api.example.com/api/v1",
+  "mode": "cloud",
+  "localOnlyMode": "placeholder-not-implemented",
+  "notes": "Copy these values into the desktop config file shown on the Login screen. See README for development URLs."
+}

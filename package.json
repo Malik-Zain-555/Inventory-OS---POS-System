@@ -1,0 +1,42 @@
+{
+  "name": "inventory-os",
+  "version": "0.1.0",
+  "private": true,
+  "workspaces": [
+    "apps/*"
+  ],
+  "scripts": {
+    "build": "npm run build --workspace @inventory-os/api",
+    "dev": "npm run start:dev --workspace @inventory-os/api",
+    "lint": "npm run lint --workspace @inventory-os/mobile",
+    "start": "npm run start --workspace @inventory-os/api",
+    "test": "npm run test --workspace @inventory-os/api",
+    "test:cov": "npm run test:cov --workspace @inventory-os/api",
+    "mobile:start": "npm run start --workspace @inventory-os/mobile",
+    "mobile:web": "npm run web --workspace @inventory-os/mobile",
+    "mobile:export": "npm run export:web --workspace @inventory-os/mobile",
+    "mobile:export:prod": "npm run mobile:export",
+    "mobile:android:apk": "cd apps/mobile && npx eas build --platform android --profile preview",
+    "mobile:android:aab": "cd apps/mobile && npx eas build --platform android --profile production",
+    "mobile:typecheck": "npm run typecheck --workspace @inventory-os/mobile",
+    "desktop:dev": "npm run dev --workspace @inventory-os/desktop",
+    "desktop:start": "npm run start --workspace @inventory-os/desktop",
+    "desktop:build": "npm run mobile:export && npm run build --workspace @inventory-os/desktop",
+    "desktop:pack:win": "npm run mobile:export:prod && npm run pack:win --workspace @inventory-os/desktop",
+    "desktop:dist:win": "npm run mobile:export:prod && npm run dist:win --workspace @inventory-os/desktop",
+    "desktop:dist:win:prod": "npm run desktop:dist:win",
+    "desktop:local-only": "node -e \"console.error('Local-only mode is a placeholder. Deploy the NestJS API and PostgreSQL, then configure the desktop API URL.'); process.exit(1)\"",
+    "db:generate": "npm exec --workspace @inventory-os/api -- prisma generate",
+    "db:migrate": "npm exec --workspace @inventory-os/api -- prisma migrate dev",
+    "db:deploy": "npm exec --workspace @inventory-os/api -- prisma migrate deploy",
+    "db:seed": "npm exec --workspace @inventory-os/api -- prisma db seed",
+    "db:studio": "npm exec --workspace @inventory-os/api -- prisma studio"
+  },
+  "engines": {
+    "node": ">=20.0.0",
+    "npm": ">=10.0.0"
+  },
+  "overrides": {
+    "lodash": "4.18.1"
+  }
+}
