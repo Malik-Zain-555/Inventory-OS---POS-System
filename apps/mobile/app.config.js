@@ -6,6 +6,6 @@ module.exports = ({ config }) => ({
   extra: {
     ...(appJson.expo.extra || {}),
     ...(config.extra || {}),
-    apiUrl: process.env.EXPO_PUBLIC_API_URL || "https://api.example.com/api/v1",
+    apiUrl: process.env.EXPO_PUBLIC_API_URL || "https://inventory-osapi-production.up.railway.app/api/v1",
   },
 });
